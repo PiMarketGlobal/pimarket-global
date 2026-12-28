@@ -1,27 +1,38 @@
+// =====================================
+// PiMarket Global - Main Application
+// =====================================
 
-```javascript
-let piUser = null;
-let accessToken = null;
 let piReady = false;
+let accessToken = null;
+let piUser = null;
 
-// Status message
-let statusEl = document.getElementById("status");
-
-if (!statusEl) {
-  statusEl = document.createElement("p");
-  statusEl.id = "status";
-  document.querySelector("header").appendChild(statusEl);
-}
-
-const listingsEl = document.getElementById("listings");
 const loginButton = document.getElementById("login");
 const sellButton = document.getElementById("sell");
+const listingsEl = document.getElementById("listings");
+const titleInput = document.getElementById("title");
+const priceInput = document.getElementById("price");
 
+// Create status message area
+const statusEl = document.createElement("p");
+statusEl.id = "status";
+statusEl.setAttribute("aria-live", "polite");
+loginButton.insertAdjacentElement("afterend", statusEl);
+
+// Show messages
+function showStatus(message) {
+  statusEl.textContent = message;
+}
+
+// =====================================
 // Initialize Pi SDK
+// =====================================
+
 async function initializePi() {
   try {
     if (!window.Pi) {
-      throw new Error("Pi SDK not available. Open Pi Browser.");
+      throw new Error(
+        "Pi SDK not found. Open this app in Pi Browser."
+      );
     }
 
     await window.Pi.init({
@@ -30,102 +41,162 @@ async function initializePi() {
     });
 
     piReady = true;
-    statusEl.textContent = "Pi SDK is ready.";
+
+    showStatus("Pi SDK ready. You can sign in.");
+
   } catch (error) {
     piReady = false;
-    statusEl.textContent = "Pi SDK error: " + error.message;
-    console.error(error);
+
+    showStatus("Pi SDK error: " + error.message);
+
+    console.error("Pi initialization error:", error);
   }
 }
 
-// Load listings
-async function loadListings() {
+// =====================================
+// Pi Authentication
+// =====================================
+
+loginButton.addEventListener("click", async () => {
   try {
-    const res = await fetch("/api/listings");
-    if (!res.ok) throw new Error("Could not load listings.");
-
-    const data = await res.json();
-    listingsEl.innerHTML = "";
-
-    if (!data.listings || data.listings.length === 0) {
-      listingsEl.textContent = "No products listed yet.";
+    if (!piReady || !window.Pi) {
+      showStatus("Pi SDK is not ready. Please reload.");
+      await initializePi();
       return;
     }
 
-    data.listings.forEach(item => {
-      const row = document.createElement("div");
-      row.className = "product";
-
-      const title = document.createElement("h3");
-      title.textContent = item.title;
-
-      const price = document.createElement("strong");
-      price.textContent = item.price + " Pi";
-
-      const desc = document.createElement("p");
-      desc.textContent = item.description || "";
-
-      row.append(title, price, desc);
-      listingsEl.appendChild(row);
-    });
-
-  } catch (error) {
-    listingsEl.textContent = "Could not load listings.";
-  }
-}
-
-// Pi Sign-In
-loginButton.addEventListener("click", async () => {
-  if (!piReady || !window.Pi) {
-    statusEl.textContent = "Pi SDK is not ready. Reload the page.";
-    return;
-  }
-
-  try {
-    statusEl.textContent = "Connecting to Pi...";
+    loginButton.disabled = true;
+    showStatus("Connecting to Pi...");
 
     const auth = await window.Pi.authenticate(
       ["username"],
       function(payment) {
-        console.log("Incomplete payment:", payment.identifier);
+        console.log(
+          "Incomplete payment:",
+          payment.identifier
+        );
       }
     );
+
+    if (!auth || !auth.accessToken || !auth.user) {
+      throw new Error("Invalid authentication response.");
+    }
 
     accessToken = auth.accessToken;
     piUser = auth.user;
 
-    loginButton.textContent = "Signed in: " + piUser.username;
-    statusEl.textContent = "Welcome " + piUser.username + "!";
+    loginButton.textContent =
+      "Signed in: " + piUser.username;
+
+    showStatus(
+      "Welcome to PiMarket Global, " +
+      piUser.username + "!"
+    );
 
   } catch (error) {
-    statusEl.textContent = "Pi sign-in failed: " + error.message;
+    console.error("Pi sign-in error:", error);
+
+    showStatus(
+      "Sign-in failed: " + error.message
+    );
+
+  } finally {
+    loginButton.disabled = false;
   }
 });
 
-// Publish product
-sellButton.addEventListener("click", async () => {
-  if (!accessToken) {
-    statusEl.textContent = "Please sign in with Pi first.";
-    return;
-  }
+// =====================================
+// Load Product Listings
+// =====================================
 
-  const title = document.getElementById("title").value.trim();
-  const price = Number(document.getElementById("price").value);
-
-  if (!title || !Number.isFinite(price) || price <= 0) {
-    statusEl.textContent = "Enter a product name and valid Pi price.";
-    return;
-  }
-
+async function loadListings() {
   try {
-    statusEl.textContent = "Publishing product...";
+    listingsEl.textContent = "Loading products...";
 
-    const res = await fetch("/api/listings", {
+    const response = await fetch("/api/listings");
+
+    if (!response.ok) {
+      throw new Error("Could not load products.");
+    }
+
+    const data = await response.json();
+
+    listingsEl.innerHTML = "";
+
+    if (!Array.isArray(data.listings) ||
+        data.listings.length === 0) {
+
+      listingsEl.textContent =
+        "No products listed yet.";
+
+      return;
+    }
+
+    data.listings.forEach(product => {
+      const card = document.createElement("div");
+
+      card.className = "product-card";
+
+      const name = document.createElement("h3");
+      name.textContent = product.title;
+
+      const price = document.createElement("p");
+      price.textContent = product.price + " Pi";
+
+      const description = document.createElement("p");
+      description.textContent =
+        product.description || "";
+
+      card.appendChild(name);
+      card.appendChild(price);
+      card.appendChild(description);
+
+      listingsEl.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("Listings error:", error);
+
+    listingsEl.textContent =
+      "Unable to load products. Please try again.";
+  }
+}
+
+// =====================================
+// Publish Product
+// =====================================
+
+sellButton.addEventListener("click", async () => {
+  try {
+    if (!piUser || !accessToken) {
+      showStatus("Please sign in with Pi first.");
+      return;
+    }
+
+    const title = titleInput.value.trim();
+    const price = Number(priceInput.value);
+
+    if (!title) {
+      showStatus("Enter a product name.");
+      return;
+    }
+
+    if (!Number.isFinite(price) || price <= 0) {
+      showStatus("Enter a valid price.");
+      return;
+    }
+
+    sellButton.disabled = true;
+    showStatus("Publishing your product...");
+
+    const response = await fetch("/api/listings", {
       method: "POST",
+
       headers: {
         "Content-Type": "application/json",
         "Authorization": "Bearer " + accessToken
       },
+
       body: JSON.stringify({
         title: title,
         price: price,
@@ -133,24 +204,34 @@ sellButton.addEventListener("click", async () => {
       })
     });
 
-    const data = await res.json();
+    const result = await response.json();
 
-    if (!res.ok) {
-      throw new Error(data.error || "Could not publish product.");
+    if (!response.ok) {
+      throw new Error(
+        result.error || "Publishing failed."
+      );
     }
 
-    document.getElementById("title").value = "";
-    document.getElementById("price").value = "";
+    showStatus("Product published successfully!");
 
-    statusEl.textContent = "Product published successfully!";
+    titleInput.value = "";
+    priceInput.value = "";
+
     await loadListings();
 
   } catch (error) {
-    statusEl.textContent = error.message;
+    console.error("Publish error:", error);
+
+    showStatus(error.message);
+
+  } finally {
+    sellButton.disabled = false;
   }
 });
 
-// Start app
+// =====================================
+// Start Application
+// =====================================
+
 initializePi();
 loadListings();
-```

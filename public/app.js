@@ -36,9 +36,9 @@ async function initializePi() {
     }
 
     await window.Pi.init({
-      version: "2.0",
-      sandbox: true
-    });
+  version: "2.0",
+  sandbox: false
+});
 
     piReady = true;
 

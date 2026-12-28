@@ -129,5 +129,14 @@ sellButton.addEventListener("click", async () => {
   }
 });
 
-initializePi();
+initializePi().then(() => {
+  if (piReady) {
+    loginButton.textContent = "Sign in with Pi";
+    console.log("Pi SDK initialized successfully");
+  } else {
+    loginButton.textContent = "Pi SDK not ready";
+    alert("Pi SDK initialization failed. Check Pi Browser and app settings.");
+  }
+});
+
 loadListings();

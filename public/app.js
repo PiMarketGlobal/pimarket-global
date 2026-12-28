@@ -68,15 +68,25 @@ loginButton.addEventListener("click", async () => {
     loginButton.disabled = true;
     showStatus("Connecting to Pi...");
 
-    const auth = await window.Pi.authenticate(
-      ["username"],
-      function(payment) {
-        console.log(
-          "Incomplete payment:",
-          payment.identifier
-        );
-      }
-    );
+    showStatus("Waiting for Pi approval...");
+
+const authPromise = window.Pi.authenticate(
+  ["username"],
+  function(payment) {
+    console.log("Incomplete payment:", payment);
+  }
+);
+
+const timeoutPromise = new Promise((_, reject) => {
+  setTimeout(() => {
+    reject(new Error("Pi authentication timed out. Please try again."));
+  }, 30000);
+});
+
+const auth = await Promise.race([
+  authPromise,
+  timeoutPromise
+]);
 
     if (!auth || !auth.accessToken || !auth.user) {
       throw new Error("Invalid authentication response.");
